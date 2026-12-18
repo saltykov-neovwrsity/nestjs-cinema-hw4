@@ -1,0 +1,730 @@
+# VS Code REST Client: виконуйте запити послідовно згори вниз на щойно запущеному сервері.
+# Коментар у заголовку кожного запиту містить очікуваний HTTP-код.
+@baseUrl = http://localhost:3003
+@date = 2099-06-15
+@startsAt = {{date}}T18:00:00Z
+@missingId = {{$guid}}
+@filmId = {{createFilm.response.body.$.id}}
+@hallId = {{createHall.response.body.$.id}}
+@showingId = {{createShowing.response.body.$.id}}
+@bookingId = {{createBooking.response.body.$.id}}
+
+@admin = {{adminLogin.response.body.$.accessToken}}
+@access = {{rotate.response.body.$.accessToken}}
+@other = {{secondLogin.response.body.$.accessToken}}
+@refresh = {{rotate.response.body.$.refreshToken}}
+@email = {{register.response.body.$.email}}
+@password = Guest-123456
+
+### 200 — вхід адміністратора після npm run seed
+# @name adminLogin
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{"email":"{{$dotenv ADMIN_EMAIL}}","password":"{{$dotenv ADMIN_PASSWORD}}"}
+
+### 201 — реєстрація відвідувача, передана роль ігнорується
+# @name register
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{"email":"guest-{{$guid}}@example.com","password":"{{password}}","role":"admin"}
+
+### 409 — адресу вже зареєстровано
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{"email":"{{email}}","password":"{{password}}"}
+
+### 400 — некоректна пошта
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{"email":"broken","password":"{{password}}"}
+
+### 400 — короткий пароль
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{"email":"short@example.com","password":"123"}
+
+### 401 — невідома адреса
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{"email":"{{$guid}}@example.com","password":"{{password}}"}
+
+### 401 — неправильний пароль, та сама відповідь
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{"email":"{{email}}","password":"wrong"}
+
+### 200 — вхід першого відвідувача
+# @name login
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{"email":"{{email}}","password":"{{password}}"}
+
+### 200 — обміняти refresh-токен на нову пару
+# @name rotate
+POST {{baseUrl}}/auth/refresh
+Content-Type: application/json
+
+{"refreshToken":"{{login.response.body.$.refreshToken}}"}
+
+### 401 — повторне використання старого токена
+POST {{baseUrl}}/auth/refresh
+Content-Type: application/json
+
+{"refreshToken":"{{login.response.body.$.refreshToken}}"}
+
+### 401 — невідомий refresh-токен
+POST {{baseUrl}}/auth/refresh
+Content-Type: application/json
+
+{"refreshToken":"{{$guid}}"}
+
+### 200 — профіль першого відвідувача
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{access}}
+
+### 401 — без токена
+GET {{baseUrl}}/auth/me
+
+### 401 — зіпсований заголовок
+GET {{baseUrl}}/auth/me
+Authorization: Basic {{access}}
+
+### 401 — недійсний підпис JWT
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{access}}x
+
+### 201 — другий відвідувач
+# @name secondRegister
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{"email":"other-{{$guid}}@example.com","password":"{{password}}"}
+
+### 200 — вхід другого відвідувача
+# @name secondLogin
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{"email":"{{secondRegister.response.body.$.email}}","password":"{{password}}"}
+
+### 200 — переглянути наявні фільми
+GET {{baseUrl}}/films
+
+### 201 — створити фільм; id підставляється з відповіді
+# @name createFilm
+POST {{baseUrl}}/films
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"title":"Interstellar","durationMinutes":169,"releaseYear":2014}
+
+### 200 — усі фільми
+GET {{baseUrl}}/films
+
+### 200 — один фільм
+GET {{baseUrl}}/films/{{filmId}}
+
+### 200 — часткове оновлення фільму
+PATCH {{baseUrl}}/films/{{filmId}}
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"title":"Interstellar — IMAX"}
+
+### 201 — створити зал 3 × 5
+# @name createHall
+POST {{baseUrl}}/halls
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"name":"HTTP {{filmId}}","rows":3,"seatsPerRow":5}
+
+### 200 — усі зали
+GET {{baseUrl}}/halls
+
+### 200 — зал з 15 місцями
+GET {{baseUrl}}/halls/{{hallId}}
+
+### 201 — створити сеанс
+# @name createShowing
+POST {{baseUrl}}/showings
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"filmId":"{{filmId}}","hallId":"{{hallId}}","startsAt":"{{startsAt}}","price":12500}
+
+### 201 — ISO 8601 без секунд; створює ще один сеанс
+POST {{baseUrl}}/showings
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"filmId":"{{filmId}}","hallId":"{{hallId}}","startsAt":"{{date}}T20:00Z","price":15000}
+
+### 200 — усі сеанси; filmTitle і hallName замість filmId і hallId
+GET {{baseUrl}}/showings
+
+### 200 — фільтр за фільмом
+GET {{baseUrl}}/showings?filmId={{filmId}}
+
+### 200 — фільтр за добою UTC
+GET {{baseUrl}}/showings?date={{date}}
+
+### 200 — обидва фільтри одночасно
+GET {{baseUrl}}/showings?filmId={{filmId}}&date={{date}}
+
+### 200 — один сеанс
+GET {{baseUrl}}/showings/{{showingId}}
+
+### 200 — усі 15 місць вільні
+GET {{baseUrl}}/showings/{{showingId}}/seats
+
+### 200 — переглянути наявні бронювання
+GET {{baseUrl}}/bookings
+Authorization: Bearer {{admin}}
+
+### 200 — бронювань цього сеансу немає
+GET {{baseUrl}}/showings/{{showingId}}/bookings
+Authorization: Bearer {{admin}}
+
+### 201 — забронювати два місця, totalPrice = 25000
+# @name createBooking
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Authorization: Bearer {{access}}
+Content-Type: application/json
+
+{"seats":[{"row":1,"seat":1},{"row":1,"seat":2}]}
+
+### 200 — бронювання з даними сеансу
+GET {{baseUrl}}/bookings/my
+Authorization: Bearer {{access}}
+
+### 200 — другий відвідувач бачить порожній список
+GET {{baseUrl}}/bookings/my
+Authorization: Bearer {{other}}
+
+### 403 — спроба скасувати чуже бронювання
+DELETE {{baseUrl}}/bookings/{{bookingId}}
+Authorization: Bearer {{other}}
+
+### 401 — POST /films без токена
+POST {{baseUrl}}/films
+
+### 403 — POST /films доступний лише адміністратору
+POST {{baseUrl}}/films
+Authorization: Bearer {{access}}
+
+### 401 — PATCH /films/{{filmId}} без токена
+PATCH {{baseUrl}}/films/{{filmId}}
+
+### 403 — PATCH /films/{{filmId}} доступний лише адміністратору
+PATCH {{baseUrl}}/films/{{filmId}}
+Authorization: Bearer {{access}}
+
+### 401 — DELETE /films/{{filmId}} без токена
+DELETE {{baseUrl}}/films/{{filmId}}
+
+### 403 — DELETE /films/{{filmId}} доступний лише адміністратору
+DELETE {{baseUrl}}/films/{{filmId}}
+Authorization: Bearer {{access}}
+
+### 401 — POST /halls без токена
+POST {{baseUrl}}/halls
+
+### 403 — POST /halls доступний лише адміністратору
+POST {{baseUrl}}/halls
+Authorization: Bearer {{access}}
+
+### 401 — DELETE /halls/{{hallId}} без токена
+DELETE {{baseUrl}}/halls/{{hallId}}
+
+### 403 — DELETE /halls/{{hallId}} доступний лише адміністратору
+DELETE {{baseUrl}}/halls/{{hallId}}
+Authorization: Bearer {{access}}
+
+### 401 — POST /showings без токена
+POST {{baseUrl}}/showings
+
+### 403 — POST /showings доступний лише адміністратору
+POST {{baseUrl}}/showings
+Authorization: Bearer {{access}}
+
+### 401 — GET /bookings без токена
+GET {{baseUrl}}/bookings
+
+### 403 — GET /bookings доступний лише адміністратору
+GET {{baseUrl}}/bookings
+Authorization: Bearer {{access}}
+
+### 401 — GET /showings/{{showingId}}/bookings без токена
+GET {{baseUrl}}/showings/{{showingId}}/bookings
+
+### 403 — GET /showings/{{showingId}}/bookings доступний лише адміністратору
+GET {{baseUrl}}/showings/{{showingId}}/bookings
+Authorization: Bearer {{access}}
+
+### 401 — GET /bookings/my без токена
+GET {{baseUrl}}/bookings/my
+
+### 401 — DELETE /bookings/{{bookingId}} без токена
+DELETE {{baseUrl}}/bookings/{{bookingId}}
+
+### 401 — POST /showings/{{showingId}}/bookings без токена
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+
+### 200 — усі бронювання
+GET {{baseUrl}}/bookings
+Authorization: Bearer {{admin}}
+
+### 200 — бронювання сеансу
+GET {{baseUrl}}/showings/{{showingId}}/bookings
+Authorization: Bearer {{admin}}
+
+### 200 — рівно два місця зайняті
+GET {{baseUrl}}/showings/{{showingId}}/seats
+
+### 400 — POST /films: відсутні обов'язкові поля
+POST {{baseUrl}}/films
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{}
+
+### 400 — POST /films: title має неправильний тип
+POST {{baseUrl}}/films
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"title":123,"durationMinutes":90,"releaseYear":2026}
+
+### 400 — POST /films: durationMinutes має неправильний тип
+POST {{baseUrl}}/films
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"title":"Test","durationMinutes":"90","releaseYear":2026}
+
+### 400 — POST /films: тривалість має бути цілою додатною
+POST {{baseUrl}}/films
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"title":"Test","durationMinutes":0,"releaseYear":2026}
+
+### 400 — POST /films: неправильний тип року
+POST {{baseUrl}}/films
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"title":"Test","durationMinutes":90,"releaseYear":"2026"}
+
+### 404 — GET /films/:id: фільм не існує
+GET {{baseUrl}}/films/{{missingId}}
+
+### 400 — PATCH /films/:id: неправильний тип поля
+PATCH {{baseUrl}}/films/{{filmId}}
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"durationMinutes":"169"}
+
+### 400 — PATCH /films/:id: null не є допустимим значенням
+PATCH {{baseUrl}}/films/{{filmId}}
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"title":null}
+
+### 404 — PATCH /films/:id: фільм не існує
+PATCH {{baseUrl}}/films/{{missingId}}
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"title":"Missing"}
+
+### 404 — DELETE /films/:id: фільм не існує
+DELETE {{baseUrl}}/films/{{missingId}}
+Authorization: Bearer {{admin}}
+
+### 409 — DELETE /films/:id: на фільм посилається сеанс
+DELETE {{baseUrl}}/films/{{filmId}}
+Authorization: Bearer {{admin}}
+
+### 400 — POST /halls: відсутні поля
+POST {{baseUrl}}/halls
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{}
+
+### 400 — POST /halls: неправильний тип назви
+POST {{baseUrl}}/halls
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"name":42,"rows":3,"seatsPerRow":5}
+
+### 400 — POST /halls: неправильний тип rows
+POST {{baseUrl}}/halls
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"name":"Invalid","rows":"3","seatsPerRow":5}
+
+### 400 — POST /halls: неправильний тип seatsPerRow
+POST {{baseUrl}}/halls
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"name":"Invalid","rows":3,"seatsPerRow":"5"}
+
+### 400 — POST /halls: rows не є додатним
+POST {{baseUrl}}/halls
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"name":"Invalid","rows":0,"seatsPerRow":5}
+
+### 400 — POST /halls: seatsPerRow не є цілим
+POST {{baseUrl}}/halls
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"name":"Invalid","rows":3,"seatsPerRow":1.5}
+
+### 409 — POST /halls: назва вже існує
+POST {{baseUrl}}/halls
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"name":"HTTP {{filmId}}","rows":1,"seatsPerRow":1}
+
+### 404 — GET /halls/:id: зал не існує
+GET {{baseUrl}}/halls/{{missingId}}
+
+### 404 — DELETE /halls/:id: зал не існує
+DELETE {{baseUrl}}/halls/{{missingId}}
+Authorization: Bearer {{admin}}
+
+### 409 — DELETE /halls/:id: на зал посилається сеанс
+DELETE {{baseUrl}}/halls/{{hallId}}
+Authorization: Bearer {{admin}}
+
+### 400 — POST /showings: відсутні обов'язкові поля
+POST {{baseUrl}}/showings
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{}
+
+### 400 — POST /showings: фільм не існує; повідомлення містить Film
+POST {{baseUrl}}/showings
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"filmId":"{{missingId}}","hallId":"{{hallId}}","startsAt":"{{startsAt}}","price":12500}
+
+### 400 — POST /showings: зал не існує; повідомлення містить Hall
+POST {{baseUrl}}/showings
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"filmId":"{{filmId}}","hallId":"{{missingId}}","startsAt":"{{startsAt}}","price":12500}
+
+### 400 — POST /showings: некоректний формат дати
+POST {{baseUrl}}/showings
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"filmId":"{{filmId}}","hallId":"{{hallId}}","startsAt":"tomorrow","price":12500}
+
+### 400 — POST /showings: неіснуюча календарна дата
+POST {{baseUrl}}/showings
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"filmId":"{{filmId}}","hallId":"{{hallId}}","startsAt":"2099-02-30T18:00:00Z","price":12500}
+
+### 400 — POST /showings: дата в минулому
+POST {{baseUrl}}/showings
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"filmId":"{{filmId}}","hallId":"{{hallId}}","startsAt":"2020-01-01T18:00:00Z","price":12500}
+
+### 400 — POST /showings: price не є цілим
+POST {{baseUrl}}/showings
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"filmId":"{{filmId}}","hallId":"{{hallId}}","startsAt":"{{startsAt}}","price":12.5}
+
+### 400 — POST /showings: price не є додатним
+POST {{baseUrl}}/showings
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"filmId":"{{filmId}}","hallId":"{{hallId}}","startsAt":"{{startsAt}}","price":0}
+
+### 400 — POST /showings: неправильний тип price
+POST {{baseUrl}}/showings
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"filmId":"{{filmId}}","hallId":"{{hallId}}","startsAt":"{{startsAt}}","price":"12500"}
+
+### 400 — GET /showings: неправильний формат date
+GET {{baseUrl}}/showings?date=15-06-2099
+
+### 400 — GET /showings: неіснуюча дата
+GET {{baseUrl}}/showings?date=2099-02-30
+
+### 404 — GET /showings/:id: сеанс не існує
+GET {{baseUrl}}/showings/{{missingId}}
+
+### 404 — GET /showings/:id/seats: сеанс не існує
+GET {{baseUrl}}/showings/{{missingId}}/seats
+
+### 404 — POST /showings/:id/bookings: сеанс не існує
+POST {{baseUrl}}/showings/{{missingId}}/bookings
+Authorization: Bearer {{access}}
+Content-Type: application/json
+
+{"seats":[{"row":1,"seat":1}]}
+
+### 400 — бронювання: поле seats відсутнє
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Authorization: Bearer {{access}}
+Content-Type: application/json
+
+{}
+
+### 400 — бронювання: seats не є масивом
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Authorization: Bearer {{access}}
+Content-Type: application/json
+
+{"seats":"1:1"}
+
+### 400 — бронювання: порожній масив
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Authorization: Bearer {{access}}
+Content-Type: application/json
+
+{"seats":[]}
+
+### 400 — бронювання: елемент не містить обох чисел
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Authorization: Bearer {{access}}
+Content-Type: application/json
+
+{"seats":[{"row":1}]}
+
+### 400 — бронювання: неправильний тип row
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Authorization: Bearer {{access}}
+Content-Type: application/json
+
+{"seats":[{"row":"1","seat":3}]}
+
+### 400 — бронювання: повторення місця в одному запиті
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Authorization: Bearer {{access}}
+Content-Type: application/json
+
+{"seats":[{"row":2,"seat":1},{"row":2,"seat":1}]}
+
+### 400 — бронювання: ряд виходить за межі залу
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Authorization: Bearer {{access}}
+Content-Type: application/json
+
+{"seats":[{"row":4,"seat":1}]}
+
+### 400 — бронювання: місце виходить за межі ряду
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Authorization: Bearer {{access}}
+Content-Type: application/json
+
+{"seats":[{"row":1,"seat":6}]}
+
+### 400 — бронювання: row не є додатним
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Authorization: Bearer {{access}}
+Content-Type: application/json
+
+{"seats":[{"row":0,"seat":1}]}
+
+### 400 — бронювання: seat не є цілим
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Authorization: Bearer {{access}}
+Content-Type: application/json
+
+{"seats":[{"row":1,"seat":1.5}]}
+
+### 409 — бронювання: друге місце зайняте; перше також НЕ бронюється
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Authorization: Bearer {{access}}
+Content-Type: application/json
+
+{"seats":[{"row":2,"seat":1},{"row":1,"seat":1}]}
+
+### 200 — ряд 2, місце 1 залишається вільним після 409
+GET {{baseUrl}}/showings/{{showingId}}/seats
+
+### 404 — GET /showings/:id/bookings: сеанс не існує
+GET {{baseUrl}}/showings/{{missingId}}/bookings
+Authorization: Bearer {{admin}}
+
+### 404 — DELETE /bookings/:id: бронювання не існує
+DELETE {{baseUrl}}/bookings/{{missingId}}
+Authorization: Bearer {{access}}
+
+### 204 — скасувати створене бронювання; порожня відповідь
+DELETE {{baseUrl}}/bookings/{{bookingId}}
+Authorization: Bearer {{access}}
+
+### 200 — усі місця знову вільні
+GET {{baseUrl}}/showings/{{showingId}}/seats
+
+### 201 — звільнені місця можна забронювати знову
+# @name rebook
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Authorization: Bearer {{access}}
+Content-Type: application/json
+
+{"seats":[{"row":1,"seat":1},{"row":1,"seat":2}]}
+
+### 204 — прибрати повторне бронювання
+DELETE {{baseUrl}}/bookings/{{rebook.response.body.$.id}}
+Authorization: Bearer {{admin}}
+
+### 201 — незалежний фільм для успішного видалення
+# @name disposableFilm
+POST {{baseUrl}}/films
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"title":"Temporary","durationMinutes":90,"releaseYear":2026}
+
+### 204 — успішне видалення фільму, порожня відповідь
+DELETE {{baseUrl}}/films/{{disposableFilm.response.body.$.id}}
+Authorization: Bearer {{admin}}
+
+### 201 — незалежний зал для успішного видалення
+# @name disposableHall
+POST {{baseUrl}}/halls
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"name":"Temporary Hall","rows":1,"seatsPerRow":1}
+
+### 204 — успішне видалення залу, порожня відповідь
+DELETE {{baseUrl}}/halls/{{disposableHall.response.body.$.id}}
+Authorization: Bearer {{admin}}
+
+### 200 — Swagger OpenAPI JSON (інтерфейс: /docs)
+GET {{baseUrl}}/docs-json
+
+### 200 — сторінка 1 з одним сеансом
+GET {{baseUrl}}/showings?filmId={{filmId}}&date={{date}}&page=1&limit=1&sort=asc
+
+### 200 — сторінка 2, загальний total зберігається
+GET {{baseUrl}}/showings?filmId={{filmId}}&date={{date}}&page=2&limit=1&sort=asc
+
+### 200 — спадне сортування
+GET {{baseUrl}}/showings?filmId={{filmId}}&date={{date}}&page=1&limit=2&sort=desc
+
+### 200 — сторінка за межами вибірки, items порожній
+GET {{baseUrl}}/showings?filmId={{filmId}}&date={{date}}&page=100&limit=20
+
+### 400 — page менше 1
+GET {{baseUrl}}/showings?page=0
+
+### 400 — page від’ємний
+GET {{baseUrl}}/showings?page=-1
+
+### 400 — page не є цілим
+GET {{baseUrl}}/showings?page=1.5
+
+### 400 — page має неправильний тип
+GET {{baseUrl}}/showings?page=abc
+
+### 400 — limit менше 1
+GET {{baseUrl}}/showings?limit=0
+
+### 400 — limit більше 100
+GET {{baseUrl}}/showings?limit=101
+
+### 400 — limit не є цілим
+GET {{baseUrl}}/showings?limit=1.5
+
+### 400 — limit має неправильний тип
+GET {{baseUrl}}/showings?limit=abc
+
+### 400 — sort має недопустиме значення
+GET {{baseUrl}}/showings?sort=newest
+
+### 400 — sort враховує регістр
+GET {{baseUrl}}/showings?sort=ASC
+
+### 401 — вихід без access-токена
+POST {{baseUrl}}/auth/logout
+Content-Type: application/json
+
+{"refreshToken":"{{refresh}}"}
+
+### 401 — вихід з некоректним токеном
+POST {{baseUrl}}/auth/logout
+Authorization: Bearer invalid
+Content-Type: application/json
+
+{"refreshToken":"{{refresh}}"}
+
+### 404 — вихід із чужої сесії
+POST {{baseUrl}}/auth/logout
+Authorization: Bearer {{other}}
+Content-Type: application/json
+
+{"refreshToken":"{{refresh}}"}
+
+### 204 — вихід із власної сесії
+POST {{baseUrl}}/auth/logout
+Authorization: Bearer {{access}}
+Content-Type: application/json
+
+{"refreshToken":"{{refresh}}"}
+
+### 404 — повторний вихід
+POST {{baseUrl}}/auth/logout
+Authorization: Bearer {{access}}
+Content-Type: application/json
+
+{"refreshToken":"{{refresh}}"}
+
+### 401 — відкликаний токен
+POST {{baseUrl}}/auth/refresh
+Content-Type: application/json
+
+{"refreshToken":"{{refresh}}"}
+
+### 204 — вихід другого відвідувача
+POST {{baseUrl}}/auth/logout
+Authorization: Bearer {{other}}
+Content-Type: application/json
+
+{"refreshToken":"{{secondLogin.response.body.$.refreshToken}}"}
+
+### 204 — вихід адміністратора
+POST {{baseUrl}}/auth/logout
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{"refreshToken":"{{adminLogin.response.body.$.refreshToken}}"}

@@ -1,0 +1,14 @@
+{
+  "moduleFileExtensions": ["js", "json", "ts"],
+  "rootDir": ".",
+  "testEnvironment": "node",
+  "collectCoverageFrom": ["../src/**/*.ts", "!../src/main.ts"],
+  "coverageDirectory": "../coverage",
+  "testRegex": ".e2e-spec.ts$",
+  "transform": {
+    "^.+\\.(t|j)s$": "ts-jest"
+  },
+  "setupFiles": ["<rootDir>/environment.ts"],
+  "globalSetup": "<rootDir>/global-setup.ts",
+  "testTimeout": 30000
+}

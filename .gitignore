@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+
+# Build, test and tool output
+dist/
+coverage/
+.nyc_output/
+.cache/
+.eslintcache
+*.log
+*.tsbuildinfo
+
+# Local environment; keep the example in the repository
+.env
+.env.*
+!.env.example
+
+# Editor and OS files
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Local submission archives and runtime snapshots
+submission/
+*.zip
